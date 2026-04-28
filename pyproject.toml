@@ -1,0 +1,29 @@
+[project]
+name = "spotify-to-opml"
+version = "0.1.0"
+description = "Export Spotify podcast subscriptions to OPML"
+requires-python = ">=3.11"
+dependencies = [
+    "spotipy>=2.23.0",
+    "requests>=2.31.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "responses>=0.25.0",
+]
+
+[project.scripts]
+spotify-to-opml = "spotify_to_opml.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["spotify_to_opml*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
