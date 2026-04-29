@@ -85,3 +85,55 @@ def test_no_match_scores_at_most_1():
         candidate=_candidate(title="Some Cooking Show", author="A Chef", dead=0),
     )
     assert score <= 1
+
+
+from spotify_to_opml.resolver import classify_show
+
+
+def test_classify_returns_matched_for_high_score():
+    show = {"name": "Darknet Diaries", "publisher": "Jack Rhysider", "spotify_url": "https://x"}
+    candidates = [
+        {"title": "Darknet Diaries", "author": "Jack Rhysider", "dead": 0,
+         "url": "https://feeds.example/dd"},
+    ]
+    result = classify_show(show, candidates)
+    assert result["bucket"] == "matched"
+    assert result["feedUrl"] == "https://feeds.example/dd"
+
+
+def test_classify_returns_review_for_medium_score():
+    show = {"name": "Darknet Diaries", "publisher": "Jack Rhysider", "spotify_url": "https://x"}
+    candidates = [
+        {"title": "Darknet Diaries Extra", "author": "Unrelated", "dead": 0,
+         "url": "https://feeds.example/dd-extra"},
+    ]
+    result = classify_show(show, candidates)
+    assert result["bucket"] == "review"
+    assert result["feedUrl"] == "https://feeds.example/dd-extra"
+
+
+def test_classify_returns_unmatched_for_low_score():
+    show = {"name": "Darknet Diaries", "publisher": "Jack Rhysider", "spotify_url": "https://x"}
+    candidates = [
+        {"title": "Cooking Today", "author": "A Chef", "dead": 0,
+         "url": "https://feeds.example/cooking"},
+    ]
+    result = classify_show(show, candidates)
+    assert result["bucket"] == "unmatched"
+    assert result.get("feedUrl") is None
+
+
+def test_classify_picks_highest_scoring_candidate():
+    show = {"name": "Darknet Diaries", "publisher": "Jack Rhysider", "spotify_url": "https://x"}
+    candidates = [
+        {"title": "Cooking", "author": "X", "dead": 0, "url": "https://wrong"},
+        {"title": "Darknet Diaries", "author": "Jack Rhysider", "dead": 0, "url": "https://right"},
+    ]
+    result = classify_show(show, candidates)
+    assert result["feedUrl"] == "https://right"
+
+
+def test_classify_empty_candidates_is_unmatched():
+    show = {"name": "X", "publisher": "Y", "spotify_url": "https://x"}
+    result = classify_show(show, [])
+    assert result["bucket"] == "unmatched"

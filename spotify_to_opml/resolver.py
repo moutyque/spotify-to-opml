@@ -55,3 +55,46 @@ def score_candidate(
         score += 1
 
     return score
+
+
+MATCHED_THRESHOLD = 5
+REVIEW_THRESHOLD = 3
+
+
+def classify_show(show: dict, candidates: list[dict]) -> dict:
+    """Pick the best candidate and bucket the show as matched/review/unmatched.
+
+    Returns: {bucket, feedUrl?, score?, name, publisher, spotify_url}
+    """
+    base = {
+        "name": show["name"],
+        "publisher": show.get("publisher", ""),
+        "spotify_url": show.get("spotify_url", ""),
+    }
+
+    if not candidates:
+        return {**base, "bucket": "unmatched", "feedUrl": None, "score": 0}
+
+    scored = [
+        (score_candidate(spotify_name=show["name"],
+                         spotify_publisher=show.get("publisher", ""),
+                         candidate=c),
+         c)
+        for c in candidates
+    ]
+    scored.sort(key=lambda x: x[0], reverse=True)
+    top_score, top = scored[0]
+
+    if top_score >= MATCHED_THRESHOLD:
+        bucket = "matched"
+    elif top_score >= REVIEW_THRESHOLD:
+        bucket = "review"
+    else:
+        bucket = "unmatched"
+
+    return {
+        **base,
+        "bucket": bucket,
+        "feedUrl": top.get("url") if bucket != "unmatched" else None,
+        "score": top_score,
+    }
