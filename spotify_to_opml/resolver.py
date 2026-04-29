@@ -1,7 +1,12 @@
 """Podcast Index resolver: maps Spotify shows to RSS feed URLs with confidence scoring."""
 from __future__ import annotations
 
+import hashlib
 import re
+import time
+from typing import Any
+
+import requests
 
 
 _TOKEN_RE = re.compile(r"\w+")
@@ -98,3 +103,45 @@ def classify_show(show: dict, candidates: list[dict]) -> dict:
         "feedUrl": top.get("url") if bucket != "unmatched" else None,
         "score": top_score,
     }
+
+
+PODCAST_INDEX_BASE = "https://api.podcastindex.org/api/1.0"
+USER_AGENT = "spotify-to-opml/0.1 (+https://github.com/qmouty/spotify-to-opml)"
+
+
+class PodcastIndexClient:
+    def __init__(self, api_key: str, api_secret: str, *, timeout: float = 15.0) -> None:
+        self._key = api_key
+        self._secret = api_secret
+        self._timeout = timeout
+        self._session = requests.Session()
+
+    def _signed_headers(self) -> dict[str, str]:
+        date = str(int(time.time()))
+        signature = hashlib.sha1((self._key + self._secret + date).encode()).hexdigest()
+        return {
+            "X-Auth-Key": self._key,
+            "X-Auth-Date": date,
+            "Authorization": signature,
+            "User-Agent": USER_AGENT,
+        }
+
+    def search_byterm(self, term: str) -> list[dict[str, Any]]:
+        """Search for podcasts by term; returns list of feed dicts (may be empty)."""
+        resp = self._session.get(
+            f"{PODCAST_INDEX_BASE}/search/byterm",
+            params={"q": term},
+            headers=self._signed_headers(),
+            timeout=self._timeout,
+        )
+        if resp.status_code == 429:
+            retry_after = float(resp.headers.get("Retry-After", "5"))
+            time.sleep(retry_after)
+            resp = self._session.get(
+                f"{PODCAST_INDEX_BASE}/search/byterm",
+                params={"q": term},
+                headers=self._signed_headers(),
+                timeout=self._timeout,
+            )
+        resp.raise_for_status()
+        return resp.json().get("feeds", []) or []

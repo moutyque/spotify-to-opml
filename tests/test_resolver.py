@@ -137,3 +137,78 @@ def test_classify_empty_candidates_is_unmatched():
     show = {"name": "X", "publisher": "Y", "spotify_url": "https://x"}
     result = classify_show(show, [])
     assert result["bucket"] == "unmatched"
+
+
+import hashlib
+
+import responses
+
+from spotify_to_opml.resolver import PodcastIndexClient
+
+
+@responses.activate
+def test_search_byterm_sends_signed_headers():
+    responses.add(
+        responses.GET,
+        "https://api.podcastindex.org/api/1.0/search/byterm",
+        json={"feeds": []},
+        status=200,
+    )
+    client = PodcastIndexClient(api_key="key123", api_secret="secret456")
+    client.search_byterm("Darknet Diaries")
+
+    req = responses.calls[0].request
+    assert req.headers["X-Auth-Key"] == "key123"
+    assert "X-Auth-Date" in req.headers
+    assert "Authorization" in req.headers
+    # Authorization is sha1(key + secret + date)
+    expected = hashlib.sha1(
+        ("key123" + "secret456" + req.headers["X-Auth-Date"]).encode()
+    ).hexdigest()
+    assert req.headers["Authorization"] == expected
+    assert req.headers["User-Agent"]  # required, non-empty
+
+
+@responses.activate
+def test_search_byterm_returns_feeds_list():
+    responses.add(
+        responses.GET,
+        "https://api.podcastindex.org/api/1.0/search/byterm",
+        json={
+            "feeds": [
+                {"title": "Darknet Diaries", "author": "Jack Rhysider",
+                 "url": "https://feeds.example/dd", "dead": 0},
+            ]
+        },
+        status=200,
+    )
+    client = PodcastIndexClient(api_key="k", api_secret="s")
+    feeds = client.search_byterm("Darknet Diaries")
+    assert len(feeds) == 1
+    assert feeds[0]["url"] == "https://feeds.example/dd"
+
+
+@responses.activate
+def test_search_byterm_returns_empty_list_on_no_results():
+    responses.add(
+        responses.GET,
+        "https://api.podcastindex.org/api/1.0/search/byterm",
+        json={"feeds": []},
+        status=200,
+    )
+    client = PodcastIndexClient(api_key="k", api_secret="s")
+    assert client.search_byterm("Nonexistent Show") == []
+
+
+@responses.activate
+def test_search_byterm_passes_query_param():
+    responses.add(
+        responses.GET,
+        "https://api.podcastindex.org/api/1.0/search/byterm",
+        json={"feeds": []},
+        status=200,
+    )
+    client = PodcastIndexClient(api_key="k", api_secret="s")
+    client.search_byterm("Darknet Diaries")
+    url = responses.calls[0].request.url
+    assert "q=Darknet+Diaries" in url or "q=Darknet%20Diaries" in url
