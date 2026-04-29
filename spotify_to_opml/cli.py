@@ -9,7 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .opml import write_opml
-from .resolver import PodcastIndexClient, classify_show
+from .resolver import ITunesSearchClient, classify_show
 from .spotify import fetch_followed_shows, make_spotify_client
 
 
@@ -32,10 +32,7 @@ def run(output_dir: Path = Path(".")) -> int:
             "SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback"
         ),
     )
-    pi = PodcastIndexClient(
-        api_key=_require_env("PODCASTINDEX_API_KEY"),
-        api_secret=_require_env("PODCASTINDEX_API_SECRET"),
-    )
+    resolver = ITunesSearchClient()
 
     shows = list(fetch_followed_shows(sp))
     log.info("Fetched %d shows from Spotify", len(shows))
@@ -43,9 +40,9 @@ def run(output_dir: Path = Path(".")) -> int:
     in_opml, review, unmatched = [], [], []
     for show in shows:
         try:
-            candidates = pi.search_byterm(show["name"])
+            candidates = resolver.search_byterm(show["name"])
         except Exception as exc:
-            log.warning("Podcast Index lookup failed for %r: %s", show["name"], exc)
+            log.warning("iTunes lookup failed for %r: %s", show["name"], exc)
             candidates = []
         result = classify_show(show, candidates)
         if result["bucket"] == "matched":

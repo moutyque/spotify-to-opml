@@ -1,7 +1,6 @@
-"""Podcast Index resolver: maps Spotify shows to RSS feed URLs with confidence scoring."""
+"""Resolver: maps Spotify shows to RSS feed URLs via iTunes Search, with confidence scoring."""
 from __future__ import annotations
 
-import hashlib
 import re
 import time
 from typing import Any
@@ -32,7 +31,7 @@ def score_candidate(
     spotify_publisher: str,
     candidate: dict,
 ) -> int:
-    """Score a Podcast Index candidate against the Spotify show.
+    """Score a candidate (normalized {title, author, url, dead}) against the Spotify show.
 
     Scoring (cumulative):
       +3 exact title match (case-insensitive)
@@ -105,43 +104,47 @@ def classify_show(show: dict, candidates: list[dict]) -> dict:
     }
 
 
-PODCAST_INDEX_BASE = "https://api.podcastindex.org/api/1.0"
+ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 USER_AGENT = "spotify-to-opml/0.1 (+https://github.com/qmouty/spotify-to-opml)"
 
 
-class PodcastIndexClient:
-    def __init__(self, api_key: str, api_secret: str, *, timeout: float = 15.0) -> None:
-        self._key = api_key
-        self._secret = api_secret
+class ITunesSearchClient:
+    """Free, key-less podcast search via Apple's iTunes Search API."""
+
+    def __init__(self, *, timeout: float = 15.0, limit: int = 5) -> None:
         self._timeout = timeout
+        self._limit = limit
         self._session = requests.Session()
+        self._session.headers["User-Agent"] = USER_AGENT
 
-    def _signed_headers(self) -> dict[str, str]:
-        date = str(int(time.time()))
-        signature = hashlib.sha1((self._key + self._secret + date).encode()).hexdigest()
-        return {
-            "X-Auth-Key": self._key,
-            "X-Auth-Date": date,
-            "Authorization": signature,
-            "User-Agent": USER_AGENT,
-        }
-
-    def search_byterm(self, term: str) -> list[dict[str, Any]]:
-        """Search for podcasts by term; returns list of feed dicts (may be empty)."""
-        resp = self._session.get(
-            f"{PODCAST_INDEX_BASE}/search/byterm",
-            params={"q": term},
-            headers=self._signed_headers(),
+    def _request(self, term: str) -> requests.Response:
+        return self._session.get(
+            ITUNES_SEARCH_URL,
+            params={"term": term, "entity": "podcast", "limit": self._limit},
             timeout=self._timeout,
         )
+
+    def search_byterm(self, term: str) -> list[dict[str, Any]]:
+        """Search for podcasts by term; returns normalized candidate dicts.
+
+        Each candidate has the shape expected by `score_candidate`:
+            {title, author, url, dead}
+        Results without a `feedUrl` (Apple-only shows) are skipped.
+        """
+        resp = self._request(term)
         if resp.status_code == 429:
             retry_after = float(resp.headers.get("Retry-After", "5"))
             time.sleep(retry_after)
-            resp = self._session.get(
-                f"{PODCAST_INDEX_BASE}/search/byterm",
-                params={"q": term},
-                headers=self._signed_headers(),
-                timeout=self._timeout,
-            )
+            resp = self._request(term)
         resp.raise_for_status()
-        return resp.json().get("feeds", []) or []
+        results = resp.json().get("results", []) or []
+        return [
+            {
+                "title": r.get("trackName") or r.get("collectionName") or "",
+                "author": r.get("artistName") or "",
+                "url": r["feedUrl"],
+                "dead": 0,  # iTunes prunes dead feeds; treat surfaced results as live
+            }
+            for r in results
+            if r.get("feedUrl")
+        ]

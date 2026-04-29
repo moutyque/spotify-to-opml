@@ -25,8 +25,9 @@ cp .env.example .env
 
 ### Get credentials
 
+Only Spotify needs an account; RSS resolution uses Apple's free, key-less iTunes Search API.
+
 1. **Spotify** — create an app at <https://developer.spotify.com/dashboard>, copy Client ID/Secret, register redirect URI `http://127.0.0.1:8888/callback`.
-2. **Podcast Index** — sign up at <https://api.podcastindex.org/signup>, copy API key/secret.
 
 ## Run
 

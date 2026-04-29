@@ -35,10 +35,12 @@ A single Python script `spotify_to_opml.py` composed of three logical units with
 - **Output:** `list[{name: str, publisher: str, spotify_url: str, description: str}]`.
 - **Token cache:** stored in `~/.cache/spotify-to-opml/token.json` (mode 0600) so subsequent runs don't re-prompt.
 
-### Unit 2 — RSS resolver (Podcast Index)
+### Unit 2 — RSS resolver (iTunes Search)
 
 - **Responsibility:** map a `(name, publisher)` pair to an RSS feed URL.
-- **API call:** `GET https://api.podcastindex.org/api/1.0/search/byterm?q=<name>` with HMAC-signed headers (`X-Auth-Key`, `X-Auth-Date`, `Authorization`).
+- **API call:** `GET https://itunes.apple.com/search?term=<name>&entity=podcast&limit=5` (no auth, no key).
+- **Why iTunes Search:** Podcast Index was the original choice but blocks signups from common email providers. iTunes Search is free, key-less, and Apple's directory contains nearly every published podcast with `feedUrl` exposed directly.
+- **Normalization:** the iTunes response is mapped to the internal candidate shape `{title, author, url, dead}` (`trackName` → `title`, `artistName` → `author`, `feedUrl` → `url`, `dead` always `0` since iTunes prunes dead feeds). Results without a `feedUrl` (Apple-only shows) are skipped.
 - **Scoring:** for each candidate feed in the response:
   - +3 if `title` matches `name` exactly (case-insensitive)
   - +2 if `title` is a fuzzy match (Jaccard >= 0.6 on token sets — chosen so that "X" matches "X Podcast" / "X Show", which have Jaccard 0.667)
@@ -81,8 +83,6 @@ Stored in a `.env` file in the project root, gitignored:
 SPOTIFY_CLIENT_ID=...
 SPOTIFY_CLIENT_SECRET=...
 SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
-PODCASTINDEX_API_KEY=...
-PODCASTINDEX_API_SECRET=...
 ```
 
 A `.env.example` checked into the repo documents the required keys.
@@ -90,15 +90,16 @@ A `.env.example` checked into the repo documents the required keys.
 ### One-time setup the user performs
 
 1. Create a Spotify app at <https://developer.spotify.com/dashboard> → copy Client ID/Secret → register the redirect URI above.
-2. Get a free Podcast Index API key at <https://api.podcastindex.org/signup> → copy key/secret.
-3. Copy `.env.example` → `.env` and fill in the four values.
+2. Copy `.env.example` → `.env` and fill in the Spotify values.
+
+(No second account needed — iTunes Search requires no key.)
 
 ## Error handling
 
 | Condition | Behavior |
 |---|---|
 | Spotify rate limit (429) | Honor `Retry-After`, retry up to 3 times with exponential backoff |
-| Podcast Index rate limit | Same |
+| iTunes rate limit | Same |
 | Token expired | Auto-refresh using stored refresh token; if refresh fails, redo OAuth |
 | Unmatched show | Append to `unmatched.txt`, continue run |
 | Low-confidence match | Include in OPML, log to `review.txt`, continue run |
