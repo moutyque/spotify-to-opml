@@ -4,12 +4,23 @@ Export your Spotify podcast subscriptions to an OPML 2.0 file for import into An
 
 ## Setup
 
+With [`uv`](https://docs.astral.sh/uv/):
+
 ```bash
 uv venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 cp .env.example .env
 # Fill in .env with your Spotify and Podcast Index credentials
+```
+
+Or with stdlib `venv` + `pip`:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env
 ```
 
 ### Get credentials

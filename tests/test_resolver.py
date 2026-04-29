@@ -1,4 +1,13 @@
-from spotify_to_opml.resolver import jaccard_similarity, score_candidate
+import hashlib
+
+import responses
+
+from spotify_to_opml.resolver import (
+    PodcastIndexClient,
+    classify_show,
+    jaccard_similarity,
+    score_candidate,
+)
 
 
 # --- jaccard_similarity ---
@@ -87,7 +96,7 @@ def test_no_match_scores_at_most_1():
     assert score <= 1
 
 
-from spotify_to_opml.resolver import classify_show
+# --- classify_show ---
 
 
 def test_classify_returns_matched_for_high_score():
@@ -139,11 +148,7 @@ def test_classify_empty_candidates_is_unmatched():
     assert result["bucket"] == "unmatched"
 
 
-import hashlib
-
-import responses
-
-from spotify_to_opml.resolver import PodcastIndexClient
+# --- PodcastIndexClient ---
 
 
 @responses.activate

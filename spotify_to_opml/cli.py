@@ -40,7 +40,7 @@ def run(output_dir: Path = Path(".")) -> int:
     shows = list(fetch_followed_shows(sp))
     log.info("Fetched %d shows from Spotify", len(shows))
 
-    matched, review, unmatched = [], [], []
+    in_opml, review, unmatched = [], [], []
     for show in shows:
         try:
             candidates = pi.search_byterm(show["name"])
@@ -49,15 +49,15 @@ def run(output_dir: Path = Path(".")) -> int:
             candidates = []
         result = classify_show(show, candidates)
         if result["bucket"] == "matched":
-            matched.append({"name": result["name"], "feedUrl": result["feedUrl"]})
+            in_opml.append({"name": result["name"], "feedUrl": result["feedUrl"]})
         elif result["bucket"] == "review":
             review.append(result)
-            matched.append({"name": result["name"], "feedUrl": result["feedUrl"]})
+            in_opml.append({"name": result["name"], "feedUrl": result["feedUrl"]})
         else:
             unmatched.append(result)
 
     opml_path = output_dir / "subscriptions.opml"
-    write_opml(matched, opml_path)
+    write_opml(in_opml, opml_path)
 
     if review:
         (output_dir / "review.txt").write_text(
@@ -78,7 +78,7 @@ def run(output_dir: Path = Path(".")) -> int:
         )
 
     print(f"Total Spotify shows:  {len(shows)}")
-    print(f"Matched (in OPML):    {len(matched)}"
+    print(f"Matched (in OPML):    {len(in_opml)}"
           + (f"   ({len(review)} need review — see review.txt)" if review else ""))
     print(f"Unmatched:            {len(unmatched)}"
           + ("   (see unmatched.txt)" if unmatched else ""))

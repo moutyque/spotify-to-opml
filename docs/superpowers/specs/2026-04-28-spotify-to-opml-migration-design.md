@@ -41,7 +41,7 @@ A single Python script `spotify_to_opml.py` composed of three logical units with
 - **API call:** `GET https://api.podcastindex.org/api/1.0/search/byterm?q=<name>` with HMAC-signed headers (`X-Auth-Key`, `X-Auth-Date`, `Authorization`).
 - **Scoring:** for each candidate feed in the response:
   - +3 if `title` matches `name` exactly (case-insensitive)
-  - +2 if `title` is a fuzzy match (Jaccard >= 0.7 on token sets)
+  - +2 if `title` is a fuzzy match (Jaccard >= 0.6 on token sets — chosen so that "X" matches "X Podcast" / "X Show", which have Jaccard 0.667)
   - +2 if `author` matches `publisher` (case-insensitive substring)
   - +1 if the feed is currently live (`dead == 0`)
 - **Decision:**
